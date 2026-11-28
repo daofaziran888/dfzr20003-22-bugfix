@@ -15,6 +15,12 @@
         <button v-if="showHeritageChainButton" class="btn accent" data-testid="heritage-chain" type="button" @click="loadHeritageChain">
           传承链追溯
         </button>
+        <button v-if="isExhibitionModule" class="btn accent" data-testid="open-loan" type="button" @click="openLoanModal">
+          关联借展清单
+        </button>
+        <button v-if="isExhibitionModule" class="btn" data-testid="open-handover" type="button" @click="openHandoverModal">
+          办理进场交接
+        </button>
       </div>
     </header>
 
@@ -62,6 +68,15 @@
               @click="runAction(action, row)"
             >
               {{ action }}
+            </button>
+            <button
+              v-if="isCreationWorkModule"
+              class="link"
+              type="button"
+              :data-testid="`loan-detail-${row.id}`"
+              @click="openCreationWorkDetail(row)"
+            >
+              借展核对
             </button>
           </td>
         </tr>
@@ -117,6 +132,108 @@
         </div>
       </div>
     </aside>
+    <!-- 展览策划：借展清单关联 -->
+    <div v-if="showLoanModal" class="modal-backdrop" data-testid="loan-modal">
+      <form class="modal" @submit.prevent="submitLoan">
+        <h3>关联借展清单</h3>
+        <p class="page-desc">
+          只有真实存在的作品编号会进入有效借展名单；不存在的编号会被拒绝，
+          已确认的清单保持原样。
+        </p>
+        <label class="create-field">
+          <span>展览活动 ID</span>
+          <input v-model="loanExhibitionId" data-testid="loan-exhibition-id" required />
+        </label>
+        <label class="create-field">
+          <span>展品编号（逗号分隔）</span>
+          <input v-model="loanWorkIds" data-testid="loan-work-ids" placeholder="如 1,2" required />
+        </label>
+        <label class="create-field">
+          <span>参展传承人编号（可选，逗号分隔）</span>
+          <input v-model="loanArtisanIds" data-testid="loan-artisan-ids" placeholder="如 1,2" />
+        </label>
+        <div class="page-actions">
+          <button class="btn" type="button" @click="showLoanModal = false">取消</button>
+          <button class="btn primary" data-testid="submit-loan" type="submit" :disabled="loanSubmitting">
+            {{ loanSubmitting ? '提交中…' : '提交清单' }}
+          </button>
+        </div>
+        <p v-if="loanMessage" class="loan-result" data-testid="loan-result">{{ loanMessage }}</p>
+        <p v-if="loanError" class="error-text" data-testid="loan-error">{{ loanError }}</p>
+      </form>
+    </div>
+
+    <!-- 展览策划：进场交接 -->
+    <div v-if="showHandoverModal" class="modal-backdrop" data-testid="handover-modal">
+      <form class="modal" @submit.prevent="submitHandover">
+        <h3>办理进场交接</h3>
+        <p class="page-desc">
+          依据有效借展登记办理，只能使用实际准许出借的作品编号和有效展期。
+        </p>
+        <label class="create-field">
+          <span>展览活动 ID</span>
+          <input v-model="handoverExhibitionId" data-testid="handover-exhibition-id" required />
+        </label>
+        <label class="create-field">
+          <span>作品编号（留空表示整份准许清单）</span>
+          <input v-model="handoverWorkIds" data-testid="handover-work-ids" />
+        </label>
+        <label class="create-field">
+          <span>展期（留空表示按当前有效展期）</span>
+          <input v-model="handoverPeriod" data-testid="handover-period" />
+        </label>
+        <div class="page-actions">
+          <button class="btn" type="button" @click="showHandoverModal = false">取消</button>
+          <button class="btn primary" data-testid="submit-handover" type="submit" :disabled="handoverSubmitting">
+            {{ handoverSubmitting ? '办理中…' : '办理交接' }}
+          </button>
+        </div>
+        <p v-if="handoverMessage" class="loan-result" data-testid="handover-result">{{ handoverMessage }}</p>
+        <p v-if="handoverError" class="error-text" data-testid="handover-error">{{ handoverError }}</p>
+        <div v-if="handoverHistory.length" class="chain-edges" data-testid="handover-history">
+          <div v-for="item in handoverHistory" :key="item.交接单编号" class="edge-item">
+            {{ item.交接单编号 }} · 展期 {{ item.展期起止 }} · 作品 {{ item.作品ID列表.join('、') }} · {{ item.状态 }}
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- 作品创作：借展核对 -->
+    <aside v-if="showWorkDetail" class="heritage-panel" data-testid="work-loan-panel">
+      <div class="panel-head">
+        <h3>借展核对 · 作品 {{ workDetail?.作品ID }} {{ workDetail?.作品名称 }}</h3>
+        <button class="link" type="button" @click="showWorkDetail = false">收起</button>
+      </div>
+      <div v-if="workDetailLoading" class="panel-loading">加载借展记录中…</div>
+      <div v-else-if="workDetailError" class="error-text">{{ workDetailError }}</div>
+      <div v-else class="chain-display">
+        <div class="chain-section">
+          <span class="chain-type-badge" data-type="skill_card">有效展期</span>
+          <span class="chain-label">{{ (workDetail?.有效展期 || []).join('、') || '暂无有效借展登记' }}</span>
+        </div>
+        <div class="chain-section">
+          <span class="chain-type-badge" data-type="creation_work">有效展品</span>
+          <span class="chain-label">
+            {{ (workDetail?.有效展品 || []).map((item: any) => `${item.作品ID} ${item.作品名称}`).join('、') || '暂无' }}
+          </span>
+        </div>
+        <div class="chain-section">
+          <span class="chain-type-badge" data-type="artisan">首次签收</span>
+          <span class="chain-label">{{ workDetail?.首次签收时间 || '尚未收件' }}</span>
+        </div>
+        <div class="chain-edges">
+          <div v-for="item in workDetail?.进场交接记录 || []" :key="item.交接单编号" class="edge-item">
+            {{ item.交接单编号 }} · 展期 {{ item.展期起止 }} · 作品 {{ item.作品ID列表.join('、') }} ·
+            {{ item.交接类型 }} · {{ item.状态 }}
+            <span v-if="item.是否旧交接">（旧交接）</span>
+          </div>
+          <div v-if="!(workDetail?.进场交接记录 || []).length" class="edge-item">暂无进场交接记录</div>
+        </div>
+        <div v-if="(workDetail?.旧交接展期 || []).length" class="chain-edges" data-testid="old-periods">
+          <div class="edge-item">旧交接展期：{{ workDetail.旧交接展期.join('、') }}</div>
+        </div>
+      </div>
+    </aside>
   </section>
 </template>
 
@@ -127,8 +244,11 @@ import {
   createEntry,
   downloadEntries,
   listEntries,
+  loadCreationWorkLoanDetail,
   moduleMeta,
+  receiveHandover,
   runAction as applyAction,
+  setExhibitionRelations,
 } from '@/api/backend-service'
 import { fetchJson } from '@/api/client'
 import type { EntryRow } from '@/data/types'
@@ -155,6 +275,111 @@ const chainEdges = ref<any[]>([])
 const showHeritageChainButton = computed(() =>
   ['skill_card', 'artisan'].includes(meta.key)
 )
+
+// 展览策划：借展清单与进场交接
+const isExhibitionModule = computed(() => meta.key === 'exhibition')
+const showLoanModal = ref(false)
+const loanSubmitting = ref(false)
+const loanExhibitionId = ref('')
+const loanWorkIds = ref('')
+const loanArtisanIds = ref('')
+const loanMessage = ref('')
+const loanError = ref('')
+
+const showHandoverModal = ref(false)
+const handoverSubmitting = ref(false)
+const handoverExhibitionId = ref('')
+const handoverWorkIds = ref('')
+const handoverPeriod = ref('')
+const handoverMessage = ref('')
+const handoverError = ref('')
+const handoverHistory = ref<any[]>([])
+
+// 作品创作：借展核对
+const isCreationWorkModule = computed(() => meta.key === 'creation_work')
+const showWorkDetail = ref(false)
+const workDetailLoading = ref(false)
+const workDetailError = ref('')
+const workDetail = ref<any>(null)
+
+function openLoanModal() {
+  const first = rows.value[0] as any
+  loanExhibitionId.value = first ? String(first.id) : ''
+  loanWorkIds.value = ''
+  loanArtisanIds.value = ''
+  loanMessage.value = ''
+  loanError.value = ''
+  showLoanModal.value = true
+}
+
+async function submitLoan() {
+  loanSubmitting.value = true
+  loanError.value = ''
+  loanMessage.value = ''
+  try {
+    const result = await setExhibitionRelations(
+      Number(loanExhibitionId.value),
+      loanWorkIds.value,
+      loanArtisanIds.value,
+    )
+    loanMessage.value = result.message || '借展清单已提交'
+    if (result.ok === false) {
+      // 含无效作品的清单不算办成：提示缺失项，但已确认的清单仍保留。
+      loanError.value = result.message || '清单含无效作品，借展清单未更新'
+    }
+    loanWorkIds.value = ''
+    await reload()
+  } catch (error) {
+    loanError.value = error instanceof Error ? error.message : '借展清单提交失败'
+  } finally {
+    loanSubmitting.value = false
+  }
+}
+
+function openHandoverModal() {
+  const first = rows.value[0] as any
+  handoverExhibitionId.value = first ? String(first.id) : ''
+  handoverWorkIds.value = ''
+  handoverPeriod.value = ''
+  handoverMessage.value = ''
+  handoverError.value = ''
+  handoverHistory.value = []
+  showHandoverModal.value = true
+}
+
+async function submitHandover() {
+  handoverSubmitting.value = true
+  handoverError.value = ''
+  handoverMessage.value = ''
+  try {
+    const result = await receiveHandover(
+      Number(handoverExhibitionId.value),
+      handoverWorkIds.value,
+      handoverPeriod.value,
+    )
+    handoverMessage.value = result.message || '进场交接已办理'
+    handoverHistory.value = result.handovers || []
+    await reload()
+  } catch (error) {
+    handoverError.value = error instanceof Error ? error.message : '进场交接办理失败'
+  } finally {
+    handoverSubmitting.value = false
+  }
+}
+
+async function openCreationWorkDetail(row: EntryRow) {
+  showWorkDetail.value = true
+  workDetailLoading.value = true
+  workDetailError.value = ''
+  try {
+    const detail = await loadCreationWorkLoanDetail(Number(row.id))
+    workDetail.value = detail
+  } catch (e: any) {
+    workDetailError.value = e?.message || '借展记录加载失败'
+  } finally {
+    workDetailLoading.value = false
+  }
+}
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },

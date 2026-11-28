@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.services import exhibition_loan
 from app.store import store
 
 
@@ -140,18 +141,15 @@ def set_authentication_work(authentication_id: int, creation_work_id: int) -> di
     return {"ok": True, "message": f"认证 {auth.get('认证类型')} 已关联作品 {work.get('作品名称')}", "entry": auth}
 
 
-def set_exhibition_relations(exhibition_id: int, creation_work_ids: list[int], artisan_ids: list[int]) -> dict[str, Any]:
-    """展览策划关联作品和传承人。"""
-    exh = store.find("exhibition", exhibition_id)
-    if exh is None:
-        return {"ok": False, "message": f"展览 {exhibition_id} 不存在"}
-    exh["展品ID列表"] = creation_work_ids
-    exh["传承人ID列表"] = artisan_ids
-    works = [store.find("creation_work", wid) for wid in creation_work_ids]
-    artisans = [store.find("artisan", aid) for aid in artisan_ids]
-    exh["展品名称"] = [w.get("作品名称") if w else "?" for w in works]
-    exh["参展传承人"] = [a.get("姓名") if a else "?" for a in artisans]
-    return {"ok": True, "message": f"展览 {exh.get('展览主题')} 已关联 {len(creation_work_ids)} 件作品与 {len(artisan_ids)} 位传承人", "entry": exh}
+def set_exhibition_relations(
+    exhibition_id: int,
+    creation_work_ids: Any = None,
+    artisan_ids: Any = None,
+) -> dict[str, Any]:
+    """展览策划关联作品和传承人：校验清单并登记借展、生成进场交接。"""
+    return exhibition_loan.apply_exhibition_relations(
+        exhibition_id, creation_work_ids, artisan_ids,
+    )
 
 
 def set_training_plan_relations(training_plan_id: int, workshop_id: int, artisan_id: int) -> dict[str, Any]:
@@ -374,7 +372,6 @@ def bootstrap_cross_references() -> dict[str, Any]:
     # exhibition[1] → creation_work[1,2] + artisan[1,2]
     r = set_exhibition_relations(1, [1, 2], [1, 2])
     results.append(r)
-
     # training_plan[1] → workshop[1] + artisan[1]
     r = set_training_plan_relations(1, 1, 1)
     results.append(r)

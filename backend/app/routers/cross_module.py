@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from app.services import pipeline
+from app.services import exhibition_loan, pipeline
 
 router = APIRouter(prefix="/api/cross", tags=["跨模块业务"])
 
@@ -105,12 +105,69 @@ def set_exhibition_relations(
     creation_work_ids: str = "",
     artisan_ids: str = "",
 ) -> dict[str, Any]:
-    """展览策划关联作品和传承人。参数用逗号分隔。"""
-    cw_ids = [int(x.strip()) for x in creation_work_ids.split(",") if x.strip()]
-    a_ids = [int(x.strip()) for x in artisan_ids.split(",") if x.strip()]
-    result = pipeline.set_exhibition_relations(exhibition_id, cw_ids, a_ids)
+    """展览策划关联作品和传承人。参数用逗号分隔。
+
+    清单里存在不存在的作品时 ``ok`` 为 False，且不存在的编号不会写入
+    展品列表、也不会生成交接凭据；已确认的清单保持原样。
+    """
+    return pipeline.set_exhibition_relations(exhibition_id, creation_work_ids, artisan_ids)
+
+
+class HandoverPayload(BaseModel):
+    exhibition_id: int
+    creation_work_ids: str | list[int] | None = None
+    period: str | None = None
+
+
+@router.post("/creation_work/handover")
+def receive_handover(payload: HandoverPayload) -> dict[str, Any]:
+    """作品创作依据有效借展登记办理进场交接。"""
+    result = exhibition_loan.receive_handover(
+        payload.exhibition_id, payload.creation_work_ids, requested_period=payload.period,
+    )
     if not result["ok"]:
-        raise HTTPException(status_code=400, detail=result["message"])
+        raise HTTPException(status_code=400, detail=result)
+    return result
+
+
+@router.get("/exhibition/loan-detail")
+def get_exhibition_loan_detail(exhibition_id: int = Query(...)) -> dict[str, Any]:
+    """展览的当前借展登记和进场交接历史。"""
+    detail = exhibition_loan.exhibition_loan_detail(exhibition_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"展览 {exhibition_id} 不存在")
+    return detail
+
+
+@router.get("/creation_work/loan-detail")
+def get_creation_work_loan_detail(creation_work_id: int = Query(...)) -> dict[str, Any]:
+    """作品详情：有效展品、有效展期、旧交接展期和在途交接。"""
+    detail = exhibition_loan.work_loan_detail(creation_work_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"作品 {creation_work_id} 不存在")
+    return detail
+
+
+@router.get("/exhibition/handovers")
+def list_handovers(
+    exhibition_id: int | None = None,
+    period: str | None = None,
+    creation_work_ids: str | None = None,
+    handover_no: str | None = None,
+    status: str | None = None,
+    exact_list: bool = False,
+) -> dict[str, Any]:
+    """查询进场交接单，可按原展期和作品编号核对在途交接。"""
+    result = exhibition_loan.query_handovers(
+        exhibition_id,
+        period=period,
+        creation_work_ids=creation_work_ids,
+        handover_no=handover_no,
+        status=status,
+        exact_list=exact_list,
+    )
+    if not result["ok"]:
+        raise HTTPException(status_code=400, detail=result)
     return result
 
 

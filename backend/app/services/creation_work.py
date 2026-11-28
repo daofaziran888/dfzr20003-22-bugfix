@@ -1,7 +1,10 @@
-"""__NAME__领域服务：字段、状态和动作来自业务配置，数据处理骨架由基类复用。"""
+"""作品创作领域服务：在通用骨架之上，作品详情带出借展与进场核对信息。"""
 from __future__ import annotations
 
+from typing import Any
+
 from app.services.base import BaseModuleService
+from app.services import exhibition_loan
 
 
 class CreationWorkService(BaseModuleService):
@@ -13,3 +16,9 @@ class CreationWorkService(BaseModuleService):
     STATUS_ORDER = ["草稿", "待确认", "已确认", "已撤回"]
     ACTION_RULES = {"登记作品": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"}
     NEGATIVE_ACTIONS = []
+
+    def get_entry(self, entry_id: int) -> dict[str, Any] | None:
+        entry = super().get_entry(entry_id)
+        if entry is None:
+            return None
+        return exhibition_loan.enrich_creation_work(entry)

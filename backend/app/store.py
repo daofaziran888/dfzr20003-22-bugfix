@@ -16,6 +16,10 @@ class Store:
         }
 
     def module_names(self) -> list[str]:
+        # 下划线开头的是跨模块内部流水表（借展登记、进场交接），不算业务模块。
+        return sorted(name for name in self._tables if not name.startswith("_"))
+
+    def all_table_names(self) -> list[str]:
         return sorted(self._tables)
 
     def rows(self, module: str) -> list[dict[str, Any]]:

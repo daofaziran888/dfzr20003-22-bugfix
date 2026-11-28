@@ -69,6 +69,34 @@ npm run dev
 | 传承评估 | `evaluation` | 评估报告 | 评估对象、评估周期、评分结果 |
 | 濒危抢救 | `emer_rescue` | 抢救项目 | 濒危等级、抢救方案、实施团队 |
 
+## 借展登记与作品进场交接
+
+展览策划提交的展品编号清单会先校验作品是否存在：
+
+- 全部编号都存在：整单关联 `ok=true`，按「展览 + 展期 + 作品编号」登记借展，
+  并生成进场交接单。
+- 混入不存在的编号：不存在的编号**不会**写入 `展品ID列表`、不会出现 `?` 占位，
+  也不会生成交接凭据；已确认的展品清单完整保留，返回 `ok=false` 并列出
+  `rejected_creation_work_ids`。
+- 同一清单、同一展期重送：沿用原借展登记和原进场交接单，返回原
+  `进场交接单号` 与 `首次签收时间`，不会重复进场。
+- 同一展期补件：新作品单独生成补件交接单，原交接单与原首次签收时间不变。
+
+作品创作侧只能依据**当前有效借展登记**办理进场交接，且只允许登记里实际
+准许出借的作品编号和有效展期（展期不一致会拒绝）。
+
+相关接口（`/api/cross`）：
+
+| 接口 | 说明 |
+| --- | --- |
+| `POST /exhibition/relations?exhibition_id=&creation_work_ids=&artisan_ids=` | 展览策划关联入口：校验清单、登记借展、幂等生成交接 |
+| `POST /creation_work/handover` | 作品创作办理进场交接（body: `exhibition_id`、`creation_work_ids`、`period`） |
+| `GET /exhibition/loan-detail?exhibition_id=` | 展览的当前有效借展登记、交接历史与首次签收时间 |
+| `GET /creation_work/loan-detail?creation_work_id=` | 作品的有效展品、有效展期、旧交接展期与在途交接 |
+| `GET /exhibition/handovers?exhibition_id=&period=&creation_work_ids=` | 按原展期和作品编号核对在途交接，并报告 `重复进场作品ID` |
+
+内部流水表 `_exhibition_loans`、`_exhibition_handovers` 不对外暴露成业务模块。
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。
